@@ -2094,16 +2094,16 @@ function itiOf(key){ return typeof SL!=="undefined"?SL.items.find(x=>x.kind==="i
 function itiName(key){ if(P[key]) return P[key].n.replace(/\s*\(e\.g\..*\)/,""); const it=SL.items.find(i=>i.id===key); return it?(it.name||(it.link?siteName(it.link):"")||"Untitled"):key; }
 function itiKind(key){ if(P[key]) return P[key].t; const it=SL.items.find(i=>i.id===key); return it?it.kind:"sight"; }
 function itiValid(x){ return x.kind==="iti"&&(P[x.ref]||SL.items.some(i=>i.id===x.ref)); }
+// day 7 starts in Da Nang and ends in Hanoi; day 9 starts on the bay and ends in Hanoi
+const NEAR_DAYS={hcmc:[1,2,3],hoian:[4,5,6,7],hanoi:[7,9,10],halong:[8,9]};
 function itiCtl(key,group){
   const cur=itiOf(key);
   if(cur){ const d=DAYS.find(d=>d.n===cur.day); return `<span class="itin">✓ Day ${cur.day}${d?" · "+fmtDate(d.date):""}<button class="itix" data-itix="${esc(key)}" title="Remove from itinerary">✕</button></span>`; }
-  const g=GROUPS.find(x=>x.k===group);
-  const days=DAYS.filter(d=>d.n>=1&&d.n<=15);
-  const inb=d=>g&&d.date>=g.ci&&d.date<g.co;
   const rec=recOf(key);
+  // only the days you're near this place (plus its recommended day)
+  const near=NEAR_DAYS[group]||[], days=DAYS.filter(d=>near.includes(d.n)||(rec&&rec[0]===d.n));
   const opt=d=>`<option value="${d.n}">${rec&&rec[0]===d.n?"★ ":""}Day ${d.n} · ${fmtDate(d.date)} — ${esc(d.title)}</option>`;
-  const mine=days.filter(inb), rest=days.filter(d=>!inb(d));
-  return `<select class="itsel" data-iti="${esc(key)}" title="Add to itinerary"><option value="">+ Add to itinerary</option>${mine.length?`<optgroup label="${esc(g.n)} nights">${mine.map(opt).join("")}</optgroup><optgroup label="Other days">`:"<optgroup label=\"Days\">"}${rest.map(opt).join("")}</optgroup></select>`;
+  return `<select class="itsel" data-iti="${esc(key)}" title="Add to itinerary"><option value="">+ Add to itinerary</option>${(days.length?days:DAYS).map(opt).join("")}</select>`;
 }
 function addIti(key,day){
   const old=itiOf(key); if(old) removeItem(old.id);
