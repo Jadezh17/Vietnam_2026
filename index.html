@@ -987,6 +987,10 @@ li.added .when{font-weight:600}
 .sumday .sph{flex:0 0 84px;width:84px;height:84px;border-radius:8px;overflow:hidden;background:#f0f0f0;display:grid;place-items:center}
 .sumday .sph img{width:100%;height:100%;object-fit:cover;display:block}.sumday .sph i{font-style:normal}
 .sumday li.sc .nm{font-weight:600}
+.sumbase{margin-top:22px}
+.sumbase .sumgrid{margin-top:12px}
+.sumday .dist{font-size:12px;line-height:1.4;color:#1d5f5b;margin-top:3px}
+.sumday .dist.warn{color:#9a3b00;background:#fff3e6;border-radius:6px;padding:4px 7px;margin:6px 0 2px}
 .sumday .ad{font-size:12px;line-height:1.4;color:var(--muted);margin-top:2px}
 .sumday .itix{background:#111;color:#fff;border:0;border-radius:50%;width:18px;height:18px;font-size:10px;line-height:18px;padding:0;flex:0 0 auto}
 .cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;margin-top:16px}
@@ -2246,26 +2250,48 @@ function sumOf(d){
     (k==="food"?eat:k==="hotel"?move:go).push({when:"Added",key:x.ref,place:!!P[x.ref],name:itiName(x.ref),link:own&&own.link,mine:true}); });
   return {go,eat,move};
 }
+// which hotel you sleep at near each place; day 7 and 9 are travel days with two
+const HOTEL_OF={hcmc:"h_vinpearl",hoian:"h_belmarina",hanoi:"h_grandmercure",halong:"lamour"};
+const kmBetween=(a,b)=>{ const R=6371,r=x=>x*Math.PI/180,dl=r(b[0]-a[0]),dn=r(b[1]-a[1]),h=Math.sin(dl/2)**2+Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(dn/2)**2; return 2*R*Math.asin(Math.sqrt(h)); };
+const fmtKm=k=>k<1?Math.round(k*10)*100+" m":k<10?k.toFixed(1)+" km":Math.round(k)+" km";
+function distNote(key,d){
+  const p=P[key]; if(!p||!p.ll) return null;
+  const g=groupOfArea(p.a), here=(NEAR_DAYS[g]||[]).includes(d.n);
+  if(!here){ const gs=GROUPS.filter(x=>(NEAR_DAYS[x.k]||[]).includes(d.n)).map(x=>x.n).join(" / "); return {warn:true,text:`You're in ${gs} this day — this is in ${(GROUPS.find(x=>x.k===g)||{}).n||p.a}`}; }
+  if(g==="halong") return {text:"On your cruise"};
+  const h=P[HOTEL_OF[g]]; const k=kmBetween(h.ll,p.ll);
+  return {km:k,text:`${fmtKm(k)} from ${h.n.split(",")[0]}${k<1.2?" · walkable":k>30?" · a day trip":""}`};
+}
 function renderSum(){
   const all=DAYS.map(d=>({d,s:sumOf(d)})); const added=all.reduce((n,{s})=>n+[...s.go,...s.eat,...s.move].filter(x=>x.mine).length,0);
-  const mini=x=>`<li class="${x.mine?"mine":""}"><span class="w">${esc(x.when)}</span><span class="p">${x.place?`<a href="${gmaps(P[x.key])}" target="_blank" rel="noopener">${esc(x.name)}</a>`:x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a>`:esc(x.name)}</span>${rm(x)}</li>`;
   const rm=x=>x.mine?`<button class="itix" data-itix="${esc(x.key)}" title="Remove from this day" aria-label="Remove ${esc(x.name)} from this day">✕</button>`:"";
-  const full=x=>{ const own=!x.place&&x.key&&SL.items.find(i=>i.id===x.key), p=P[x.key];
+  const mini=x=>`<li class="${x.mine?"mine":""}"><span class="w">${esc(x.when)}</span><span class="p">${x.place?`<a href="${gmaps(P[x.key])}" target="_blank" rel="noopener">${esc(x.name)}</a>`:x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.name)}</a>`:esc(x.name)}</span>${rm(x)}</li>`;
+  const full=d=>x=>{ const own=!x.place&&x.key&&SL.items.find(i=>i.id===x.key), p=P[x.key];
     const img=x.place?((typeof PHOTOS!=="undefined"&&PHOTOS[x.key])||{}).src:own&&imgOf(own);
     const g=own&&GROUPS.find(y=>y.k===own.group), href=x.place?gmaps(p):/^https?:/i.test(x.link||"")?x.link:"";
     const where=x.place?addrOf(x.key):g?g.n+" · no address added":"";
+    const dn=x.place?distNote(x.key,d):null;
     const open=href?`<a href="${esc(href)}" target="_blank" rel="noopener"`:"<span", shut=href?"</a>":"</span>";
     return `<li class="sc ${x.mine?"mine":""}">${open} class="sph" tabindex="-1" aria-hidden="true">${img?`<img src="${esc(img)}" alt="" loading="lazy">`:`<i>📍</i>`}${shut}
-      <div class="p"><div class="w">${esc(x.when)}</div>${open} class="nm">${esc(x.name)}${shut}${where?`<div class="ad">${esc(where)}</div>`:""}</div>${rm(x)}</li>`; };
+      <div class="p"><div class="w">${esc(x.when)}</div>${open} class="nm">${esc(x.name)}${shut}${where?`<div class="ad">${esc(where)}</div>`:""}${dn?`<div class="dist ${dn.warn?"warn":""}">${dn.warn?"⚠ ":"🏨 "}${esc(dn.text)}</div>`:""}</div>${rm(x)}</li>`; };
   const block=(t,l,f)=>l.length?`<h4>${t}</h4><ul>${l.map(f).join("")}</ul>`:"";
+  const dayCard=({d,s},k)=>{ const n=s.go.length, e=s.eat.length;
+    const ks=[...s.go,...s.eat].map(x=>x.place&&distNote(x.key,d)).filter(x=>x&&x.km!=null&&x.km<=30);
+    const far=ks.length?Math.max(...ks.map(x=>x.km)):null, off=[...s.go,...s.eat].filter(x=>x.place&&(distNote(x.key,d)||{}).warn).length;
+    return `<section class="sumday" data-sumday="${d.n}"><div class="kicker">Day ${d.n} · ${fmtDate(d.date)}</div><h3>${esc(d.title)}</h3>
+      <div class="sumline">${n} ${n===1?"place":"places"} to see · ${e?`${e} food ${e===1?"stop":"stops"}`:"no food stops added yet"}${far!=null?` · everything in town within ${fmtKm(far)} of the hotel`:""}</div>
+      ${off?`<div class="dist warn">⚠ ${off} ${off===1?"stop is":"stops are"} in a different city from where you are this day.</div>`:""}
+      ${block("Places to hit",s.go,full(d))}${block("Eat & drink",s.eat,full(d))}${block("Getting around & stay",s.move,mini)}
+      <div style="margin-top:10px"><button class="lnk" data-jump="${k}">Open full day ›</button></div></section>`; };
+  // one section per place you stay, in trip order
+  const secs=[]; all.forEach((x,k)=>{ const bi=baseIdx(x.d); const key=bi==null?(secs.length?secs[secs.length-1].bi:0):bi; const last=secs[secs.length-1]; if(last&&last.bi===key) last.days.push([x,k]); else secs.push({bi:key,days:[[x,k]]}); });
+  const stayOf=bi=>({0:"h_vinpearl",1:"h_belmarina",2:"h_grandmercure",3:"lamour",4:"h_grandmercure"})[bi];
   $("#detail").innerHTML=`<div class="listhead"><div><div class="kicker">At a glance</div><h2>Day summary</h2></div>
     <div class="sumbox"><div><span>${all.reduce((n,{s})=>n+s.go.length+s.eat.length,0)}</span>places</div><div><span>${added}</span>added by you</div></div></div>
-    <div class="hint muted">The places to hit each day. It updates by itself when you use “+ Add to itinerary” on an activity or restaurant. Tap a place or its photo to open it in Google Maps.</div>
-    <div class="sumgrid">${all.map(({d,s},k)=>{ const n=s.go.length, e=s.eat.length;
-      return `<section class="sumday" data-sumday="${d.n}"><div class="kicker">Day ${d.n} · ${fmtDate(d.date)}</div><h3>${esc(d.title)}</h3>
-      <div class="sumline">${n} ${n===1?"place":"places"} to see · ${e?`${e} food ${e===1?"stop":"stops"}`:"no food stops added yet"}</div>
-      ${block("Places to hit",s.go,full)}${block("Eat & drink",s.eat,full)}${block("Getting around & stay",s.move,mini)}
-      <div style="margin-top:10px"><button class="lnk" data-jump="${k}">Open full day ›</button></div></section>`; }).join("")}</div>`;
+    <div class="hint muted">The places to hit each day, grouped by where you're staying. Distances are straight-line from that night's hotel, so the drive is a bit longer; pins marked approximate may be off. It updates by itself when you use “+ Add to itinerary”. Tap a place or its photo to open it in Google Maps.</div>
+    ${secs.map(sec=>{ const b=BASES[sec.bi], h=P[stayOf(sec.bi)];
+      return `<section class="sumbase"><div class="ghead"><h3>${esc(b.n)}</h3><span>${esc(b.dates)} · ${b.nights} night${b.nights>1?"s":""} · staying at ${esc(h?h.n:"—")}</span></div>
+      <div class="sumgrid">${sec.days.map(([x,k])=>dayCard(x,k)).join("")}</div></section>`; }).join("")}`;
 }
 
 // ---- Clothes to make: paste a product link, get its photo ----
